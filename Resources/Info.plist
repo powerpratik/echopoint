@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key><string>local.echopoint.demo</string>
+    <key>CFBundleName</key><string>EchoPoint</string>
+    <key>NSMicrophoneUsageDescription</key><string>EchoPoint listens for its own inaudible sonar echoes to sense hand movement. Audio never leaves your Mac.</string>
+</dict>
+</plist>

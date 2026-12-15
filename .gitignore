@@ -1,0 +1,9 @@
+.build/
+build/
+.swiftpm/
+.DS_Store
+# Mic recordings can contain speech. Never commit them.
+*.f32
+*.wav
+*.caf
+*.npz

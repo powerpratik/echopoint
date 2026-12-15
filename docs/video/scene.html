@@ -1,0 +1,68 @@
+<!doctype html><meta charset="utf-8"><body style="margin:0;background:#000"><canvas id="c" width="1920" height="1080"></canvas><script>
+// Every frame is a pure function of time, so render.mjs can draw them one by one. This is an illustration, not a recording.
+const W=1920,H=1080,g=document.getElementById('c').getContext('2d'),F='-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif'
+const TEAL='#5eead4',BLUE='#a5b4fc',PINK='#fda4af',INK='#eef2ff',DIM='#93a0c8'
+const DURATION=46
+const cl=(v,a=0,b=1)=>Math.min(b,Math.max(a,v)),ss=(t,a,b)=>{const u=cl((t-a)/(b-a));return u*u*(3-2*u)},win=(t,a,b,f=.4)=>ss(t,a,a+f)*(1-ss(t,b-f,b)),mix=(a,b,k)=>a+(b-a)*k
+const pop=(t,a)=>{const u=cl((t-a)/.5);return u<=0?0:1+2.2*Math.pow(u-1,3)+1.2*Math.pow(u-1,2)}
+function keys(t,ks){if(t<=ks[0][0])return ks[0].slice(1);for(let i=1;i<ks.length;i++)if(t<ks[i][0]){const k=ss(t,ks[i-1][0],ks[i][0]);return ks[i].slice(1).map((v,j)=>mix(ks[i-1][j+1],v,k))}return ks.at(-1).slice(1)}
+function text(s,x,y,size,color=INK,a=1,weight=700,align='center'){if(a<=.003)return;g.save();g.globalAlpha*=a;g.font=`${weight} ${size}px ${F}`;g.textAlign=align;g.textBaseline='middle';g.fillStyle=color;g.fillText(s,x,y);g.restore()}
+const rr=(x,y,w,h,r)=>{g.beginPath();g.roundRect(x,y,w,h,r)}
+function background(t){const b=g.createLinearGradient(0,0,0,H);b.addColorStop(0,'#0c1226');b.addColorStop(1,'#070a15');g.fillStyle=b;g.fillRect(0,0,W,H)
+ for(const[x,y,c]of[[420+90*Math.sin(t*.3),300,'94,234,212'],[1500+90*Math.cos(t*.25),760,'165,180,252']]){const r=g.createRadialGradient(x,y,0,x,y,720);r.addColorStop(0,`rgba(${c},.10)`);r.addColorStop(1,`rgba(${c},0)`);g.fillStyle=r;g.fillRect(0,0,W,H)}}
+// Stage: hand position x (-1..1) and depth z (0 = close to the screen, 1 = far), shown from the front.
+const CX=960,SY=150,SW=900,SH=500,SPK=330,BASE=SY+SH-28
+const handAt=(x,z)=>({x:CX+x*400,y:mix(800,930,z),s:mix(.85,1.35,z)})
+function imac(a){g.save();g.globalAlpha=a;g.fillStyle='#1c2544';g.beginPath();g.moveTo(CX-75,SY+SH);g.lineTo(CX+75,SY+SH);g.lineTo(CX+95,SY+SH+70);g.lineTo(CX-95,SY+SH+70);g.fill();g.fillStyle='#3d4a78';rr(CX-135,SY+SH+68,270,12,6);g.fill()
+ g.fillStyle='#10182f';rr(CX-SW/2,SY,SW,SH,30);g.fill();const s=g.createLinearGradient(0,SY,0,SY+SH);s.addColorStop(0,'#1a2650');s.addColorStop(1,'#121a36');g.fillStyle=s;rr(CX-SW/2+14,SY+14,SW-28,SH-78,18);g.fill()
+ g.strokeStyle='#4b5b8c';g.lineWidth=3;rr(CX-SW/2,SY,SW,SH,30);g.stroke();g.restore()}
+function parts(a,labels){g.save();g.globalAlpha=a;for(const[x,c]of[[CX-SPK,TEAL],[CX+SPK,BLUE]]){g.fillStyle=c;g.shadowColor=c;g.shadowBlur=24;g.beginPath();g.arc(x,BASE,11,0,7);g.fill()}
+ g.fillStyle=PINK;g.shadowColor=PINK;g.beginPath();g.arc(CX,BASE,9,0,7);g.fill();g.restore()
+ text('speaker',CX-SPK,BASE-34,26,TEAL,a*labels,600);text('speaker',CX+SPK,BASE-34,26,BLUE,a*labels,600);text('mic',CX,BASE-34,26,PINK,a*labels,600)}
+function waves(t,a,h){g.save();g.lineWidth=4;for(const[x,c]of[[CX-SPK,TEAL],[CX+SPK,BLUE]])for(let k=0;k<4;k++){const u=(t*.55+k/4)%1;g.globalAlpha=a*(1-u)*Math.min(1,u*6)*.75;g.strokeStyle=c;g.beginPath();g.arc(x,BASE,u*430,.12*Math.PI,.88*Math.PI);g.stroke()}
+ for(let k=0;k<3;k++){const u=(t*.55+.5+k/3)%1;g.globalAlpha=a*(1-u)*Math.min(1,u*6)*.6;g.strokeStyle=PINK;g.beginPath();g.arc(h.x,h.y-60,u*300,1.12*Math.PI,1.88*Math.PI);g.stroke()}g.restore()}
+function hand(h,a,down=0){g.save();g.globalAlpha=a;g.translate(h.x,h.y+down*16);g.scale(h.s*1.35,h.s*1.35);g.shadowColor='rgba(253,164,175,.55)';g.shadowBlur=36;g.fillStyle='#ffd9c7'
+ g.beginPath();g.roundRect(-34,-16,68,60,22);for(const[x,y,l]of[[-34,-54,56],[-16,-68,70],[2,-65,67],[19,-50,52]])g.roundRect(x,y,15,l,7.5);g.fill()
+ g.shadowBlur=0;g.save();g.translate(-36,2);g.rotate(.55);g.beginPath();g.roundRect(-20,-8,42,16,8);g.fill();g.restore();g.restore()}
+function pointer(x,y,a,s=1){g.save();g.globalAlpha=a;g.translate(x,y);g.scale(s*1.5,s*1.5);g.beginPath();g.moveTo(0,0);for(const[px,py]of[[0,42],[10,33],[17,50],[26,46],[19,30],[33,30]])g.lineTo(px,py);g.closePath();g.fillStyle='#fff';g.shadowColor='rgba(0,0,0,.5)';g.shadowBlur=14;g.fill();g.restore()}
+function trail(f,t,a){g.save();g.lineCap='round';g.strokeStyle=TEAL;g.lineWidth=7;for(let i=0;i<28;i++){const p=f(t-i*.022),q=f(t-(i+1)*.022);if(Math.hypot(p[0]-q[0],p[1]-q[1])<.5)continue;g.globalAlpha=a*.7*(1-i/28);g.beginPath();g.moveTo(...p);g.lineTo(...q);g.stroke()}g.restore()}
+function path(h,a){g.save();g.lineWidth=5;g.setLineDash([4,13]);g.lineCap='round';for(const[x,c]of[[CX-SPK,TEAL],[CX+SPK,BLUE]]){g.globalAlpha=a;g.strokeStyle=c;g.beginPath();g.moveTo(x,BASE);g.lineTo(h.x,h.y-70);g.stroke()}g.strokeStyle=PINK;g.globalAlpha=a*.8;g.beginPath();g.moveTo(h.x,h.y-70);g.lineTo(CX,BASE);g.stroke();g.restore()}
+// Real geometry seen from above, so the two bars change the way the two echoes do.
+const len=(x,z,s)=>Math.hypot(x*.22-s*.2,.15+.3*z)+Math.hypot(x*.22,.15+.3*z)
+function bars(x,z,a){for(const[s,c,bx,n]of[[-1,TEAL,190,'Left echo path'],[1,BLUE,1730,'Right echo path']]){const l=len(x,z,s),h=cl((l-.3)/.85)*430;g.save();g.globalAlpha=a;g.fillStyle='rgba(255,255,255,.07)';rr(bx-32,250,64,430,20);g.fill();g.fillStyle=c;g.shadowColor=c;g.shadowBlur=22;rr(bx-32,680-h,64,h,20);g.fill();g.restore();text(n,bx,722,28,c,a,600)}}
+const caption=(t,a,b,s,y=1030,size=50)=>text(s,CX,y+(1-ss(t,a,a+.4))*18,size,INK,win(t,a,b,.35),700)
+const screen=(x,y)=>[CX+x*360,SY+14+(SH-78)/2+y*165]
+// The demo part: hand keyframes [time, x, z] and pointer keyframes [time, x, y]
+const HAND=[[8,0,.5],[15,0,.5],[16.2,-.8,.5],[18.2,.8,.5],[19.8,-.5,.5],[21,0,.5],[22.2,0,0],[23.8,0,1],[25.2,0,.15],[26.5,-.1,.6],[27.3,-.6,.95],[29,.55,.1],[30,.6,.1],[30.5,.6,.5],[30.9,-.25,.5],[31.6,.55,.5],[32,.55,.5],[32.4,-.3,.5],[34,-.3,.5],[35,-.12,.35],[37,-.12,.35]]
+const POINT=[[8,0,0],[15,0,0],[16.2,-.8,0],[18.2,.8,0],[19.8,-.5,0],[21,0,0],[22.2,0,-.8],[23.8,0,.8],[25.2,0,-.5],[26.5,-.1,.3],[27.3,-.75,.75],[29,.75,-.7],[30.5,.85,0],[31.3,-.05,0],[32,-.05,0],[32.9,-.85,0],[34,-.85,0],[35,-.1,.12],[35.4,0,.2],[37,0,.2]]
+const pt=t=>screen(...keys(t,POINT))
+function draw(t){g.globalAlpha=1;background(t)
+ // 0–4.6 hook
+ text('Your Mac can sense your hand.',CX,470+(1-ss(t,.2,.8))*30,108,INK,win(t,.2,4.5),800)
+ text('With sound.',CX,610,84,TEAL,win(t,1.7,4.5),800)
+ // 4.5–8.2 what it isn't
+ {const a=win(t,4.5,8.2,.3);if(a>0){[['No camera',PINK,4.7],['No wearables',BLUE,5.4],['Nothing to buy',TEAL,6.1]].forEach(([s,c,at],i)=>{const k=pop(t,at);g.save();g.translate(CX,340+i*190);g.scale(.8+.2*k,.8+.2*k);text(s,0,0,124,c,a*cl(k),800);g.restore()})}}
+ // 8–37.5 stage
+ const st=win(t,8,37.3,.6)
+ if(st>0){const[hx,hz]=keys(t,HAND),h=handAt(hx,hz),tap=win(t,35.9,36.25,.14)
+  imac(st);const sound=win(t,8.8,26.4)+.35*win(t,26.2,37)
+  waves(t,st*cl(sound),h);parts(st,win(t,9,14.8));path(h,st*win(t,15,25.6)*.9);bars(hx,hz,st*win(t,15,25.6))
+  const live=ss(t,14.6,15.2)
+  if(t>33.4){const a=st*ss(t,33.4,33.9),held=ss(t,35,35.4),[bx,by]=screen(0,.2);g.save();g.globalAlpha=a;g.fillStyle=tap>0?TEAL:'#2b3a70';g.strokeStyle=held>0?TEAL:'#5a6aa5';g.lineWidth=4+3*held;g.shadowColor=TEAL;g.shadowBlur=34*held;rr(bx-150,by-42,300,84,22);g.fill();g.stroke();g.restore();text('Open',bx-66,by,40,tap>0?'#08111f':INK,a,700)
+   const r=(t-35.95)/.7;if(r>0&&r<1){g.save();g.globalAlpha=a*(1-r);g.strokeStyle=TEAL;g.lineWidth=6;g.beginPath();g.arc(bx,by,40+r*190,0,7);g.stroke();g.restore()}}
+  trail(pt,t,st*live);pointer(...pt(t),st*live,1-.12*tap);hand(h,st*ss(t,10,10.6),tap)
+  caption(t,8.8,11.4,'The speakers play a sound too high for most adults to hear',78);caption(t,11.5,14.8,'The microphone hears it bounce off your hand',78)
+  caption(t,15,21,'Slide sideways: one path shortens, the other grows',78);caption(t,21.1,25.8,'Push or pull: both change together',78)
+  caption(t,26.4,29.8,'Move at an angle. Go diagonal.',78);caption(t,29.9,33.2,'Swipe, and the pointer glides on',78);caption(t,33.4,37.1,'Buttons pull the pointer in. Tap the desk to click.',78)
+  text('return trip ignored',handAt(0,.5).x,1042,34,DIM,win(t,31.05,32,.2),600)}
+ // 37.2–41.3 honest part
+ {const a=win(t,37.2,41.4);text('It’s early.',CX,380,112,INK,a,800);text('So far: one person, one iMac M4.',CX,530,64,DIM,a*ss(t,37.9,38.5),600);text('Does it work on your Mac?',CX,680,80,TEAL,a*ss(t,39,39.6),800)}
+ // 41.3–46 end card
+ {const a=ss(t,41.4,42);if(a>0){g.save();g.lineWidth=4;for(let k=0;k<5;k++){const u=(t*.3+k/5)%1;g.globalAlpha=a*(1-u)*.35;g.strokeStyle=k%2?BLUE:TEAL;g.beginPath();g.arc(CX,400,u*760,0,7);g.stroke()}g.restore()
+  text('EchoPoint',CX,390,180,INK,a,800);text('Open source. Try it, break it, make it better.',CX,555,56,INK,a*ss(t,42,42.6),600);text('github.com/powerpratik/echopoint',CX,690,60,TEAL,a*ss(t,42.6,43.2),700)}}
+ text('Animation, not a recording',W-40,H-34,22,DIM,.75*(1-ss(t,41,41.5)),500,'right')
+ g.save();g.globalAlpha=ss(t,DURATION-.4,DURATION);g.fillStyle='#000';g.fillRect(0,0,W,H);g.restore()}
+window.frame=t=>{draw(t);return document.getElementById('c').toDataURL('image/jpeg',.95)}
+draw(2)
+if(location.hash==='#play'){const s=performance.now();(function f(){draw(((performance.now()-s)/1000)%DURATION);requestAnimationFrame(f)})()}
+</script>
