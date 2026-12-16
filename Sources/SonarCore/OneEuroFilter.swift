@@ -32,3 +32,24 @@ public struct OneEuroFilter: Sendable {
 
     public mutating func reset() { last = nil; derivative = 0 }
 }
+
+/// The same filter for a 2-D point, with one cutoff for both axes. Filtering x and y on their own lets the faster axis lag
+/// less, which bends diagonals.
+public struct OneEuroPoint {
+    public var minCutoff: Double, beta: Double
+    private var value: (x: Double, y: Double)?
+    private var last = (x: 0.0, y: 0.0), slope = (x: 0.0, y: 0.0)
+    public init(minCutoff: Double, beta: Double) { self.minCutoff = minCutoff; self.beta = beta }
+
+    public mutating func filter(x: Double, y: Double, dt: Double) -> (x: Double, y: Double) {
+        guard let v = value, dt > 0 else { value = (x, y); last = (x, y); return (x, y) }
+        let a = { (cutoff: Double) in 1 / (1 + 1 / (2 * .pi * cutoff * dt)) }
+        let d = a(1)
+        slope.x += ((x - last.x) / dt - slope.x) * d; slope.y += ((y - last.y) / dt - slope.y) * d
+        last = (x, y)
+        let k = a(minCutoff + beta * (slope.x * slope.x + slope.y * slope.y).squareRoot())
+        let out = (x: v.x + (x - v.x) * k, y: v.y + (y - v.y) * k)
+        value = out
+        return out
+    }
+}

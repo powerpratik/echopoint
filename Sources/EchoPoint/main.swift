@@ -32,21 +32,31 @@ func runDeskReplay(path: String, rate: Double) -> Never {
     let env = ProcessInfo.processInfo.environment
     if let v = env["STEADY"].flatMap(Double.init) { tracker.steadiness = v }
     if let v = env["BREAK"].flatMap(Double.init) { tracker.breakaway = v }
-    if let v = env["STROKE"].flatMap(Double.init) { tracker.strokeSteadiness = v }
+    if let v = env["STROKE"].flatMap(Double.init) { tracker.strokeSteadiness = v; tracker.freeSteadiness = v }
     if let v = env["VGAIN"].flatMap(Double.init) { tracker.verticalGain = v }
     var control = StrokeControl()
+    if env["OLD"] != nil { tracker.freeMovement = false; control.straighten = true }
+    if let v = env["DEAD"].flatMap(Double.init) { tracker.freeDeadZone = v }
+    if let v = env["HEAD"].flatMap(Double.init) { tracker.headingTime = v }
+    if let v = env["ACROSS"].flatMap(Double.init) { tracker.acrossShare = v }
     if let v = env["RATIO"]?.split(separator: ",").compactMap({ Double($0) }), v.count == 4 { (control.sidewaysFrom, control.sidewaysFull, control.depthFull, control.depthGone) = (v[0], v[1], v[2], v[3]) }
     if let v = env["GATE_NEAR"].flatMap(Double.init) { tracker.gateNear = v }
     if let v = env["GATE_FAR"].flatMap(Double.init) { tracker.gateFar = v }
     var taps = TapDetector(sampleRate: rate)
-    print("t,dx,dy,activity,moving,tap,interrupted,flick")
-    var flicks = FlickDetector()
+    print("t,dx,dy,activity,moving,tap,interrupted,poke" + (env["RAW"] != nil ? ",pathL,pathR" : ""))
+    var pokes = PokeDetector(frameRate: cfg.frameRate)
+    let raw = env["RAW"] != nil
+    var seenVerdicts = 0
     var start = 0
     while start + cfg.window <= samples.count {
         let s = tracker.process(window: Array(samples[start..<(start + cfg.window)]), startIndex: Int64(start))
         let tap = taps.process(samples[(start + cfg.window - cfg.hop)..<(start + cfg.window)])
         let o = env["DEPTH"] != nil ? control.process(dx: s.dx, dy: s.dy, dt: 1 / tracker.config.frameRate) : (dx: s.dx, dy: s.dy)
-        print(String(format: "%.4f,%.7f,%.7f,%.2f,%d,%d,%d,%d", Double(start + cfg.window) / rate, o.dx, o.dy, s.activity, s.isMoving ? 1 : 0, tap ? 1 : 0, s.isInterrupted ? 1 : 0, flicks.process(strength: s.strength, dt: 1 / tracker.config.frameRate) ? 1 : 0))
+        print(String(format: "%.4f,%.7f,%.7f,%.2f,%d,%d,%d,%d", Double(start + cfg.window) / rate, o.dx, o.dy, s.activity, s.isMoving ? 1 : 0, tap ? 1 : 0, s.isInterrupted ? 1 : 0, pokes.process(s) ? 1 : 0) + (raw ? String(format: ",%.7f,%.7f", s.quickLeft, s.quickRight) : ""))
+        if env["POKES"] != nil, pokes.verdicts != seenVerdicts {
+            seenVerdicts = pokes.verdicts
+            fputs(String(format: "%.2f %@\n", Double(start + cfg.window) / rate, pokes.last.rawValue), stderr)
+        }
         start += cfg.hop
     }
     exit(0)

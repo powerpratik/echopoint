@@ -52,3 +52,14 @@ import Testing
         #expect(abs(p.x - 0.5) < 0.05)
     }
 }
+
+@Suite struct OneEuroPointTests {
+    @Test func aDiagonalStaysStraight() {
+        var f = OneEuroPoint(minCutoff: 3, beta: 0.004); var worst = 0.0
+        for i in 0..<120 {
+            let u = Double(i) / 119, s = u * u * (3 - 2 * u), p = f.filter(x: 900 * s, y: 300 * s, dt: 1 / 120)
+            worst = max(worst, abs(p.y - p.x / 3))
+        }
+        #expect(worst < 0.01, "\(worst)")
+    }
+}

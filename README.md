@@ -2,7 +2,7 @@
 <p align="center"><b>Move your Mac's pointer by moving your hand. No camera.</b></p>
 
 <p align="center"><a href="https://github.com/powerpratik/echopoint/blob/main/docs/echopoint.mp4"><img src="docs/echopoint.webp" alt="Animated explainer: an iMac's speakers send out sound, the microphone hears it bounce off a hand, and the pointer on screen follows the hand sideways, up, down and diagonally." width="100%"></a></p>
-<p align="center"><sub>An animation of how it works, not a recording. <a href="https://github.com/powerpratik/echopoint/blob/main/docs/echopoint.mp4">Watch it with sound (46 s)</a></sub></p>
+<p align="center"><sub>An animation of how it works, not a recording. The desk tap it shows is now off by default, because it misfires. <a href="https://github.com/powerpratik/echopoint/blob/main/docs/echopoint.mp4">Watch it with sound (46 s)</a></sub></p>
 
 <p align="center">
 <a href="https://github.com/powerpratik/echopoint/actions/workflows/test.yml"><img src="https://github.com/powerpratik/echopoint/actions/workflows/test.yml/badge.svg" alt="tests"></a>
@@ -24,8 +24,7 @@
 | Move at an angle | Moves diagonally |
 | Swipe quickly | Keeps gliding after your hand stops. Bring your hand back and swipe again |
 | Slow down near a button | Gets gently pulled onto it |
-| Tap the desk | Clicks |
-| Rest on a button *(off by default)* | Clicks after about a second |
+| Hold still on a button *(off by default)* | Clicks after about a second, with a ring counting down |
 
 Your real mouse and keyboard always win: touch either one and EchoPoint steps aside.
 
@@ -42,7 +41,7 @@ open build/EchoPoint.app
 
 1. Allow the **microphone**. That's how it hears the echoes.
 2. Click **Allow clicks…** to grant Accessibility, which clicking and the pull toward buttons need.
-3. Hold your hand in front of the screen and slide it sideways. The window names each motion as it sees it.
+3. Hold your hand in front of the screen and slide it sideways. The window shows your motion as a joystick, next to the two echo speeds it is worked out from.
 4. Adjust the **Left / right** and **Up / down** sliders until it feels right.
 
 **About the sound:** it sits between 16 and 19.4 kHz. Many adults can't hear that, but children, some adults and pets may. If anyone nearby is bothered, quit the app.
@@ -64,25 +63,26 @@ flowchart LR
 - **Only changes count.** Comparing each moment with 21 ms earlier removes the desk, the walls and you sitting still.
 - **The phase of the echo** shows movement far smaller than the sound's roughly 2 cm wavelength, which is what makes it smooth.
 
-## What it recognizes, measured
+## How well it follows, measured
 
-Direction correct on labeled test moves (a hand, a finger, a spoon and leaning) with one person on one iMac M4:
+Recorded test moves from one person on one iMac M4 (a finger, a spoon and leaning), replayed through the app's current movement code:
 
-| Motion | Correct |
-|---|---|
-| Push / pull, lean in / out | 28 of 28 |
-| Left / right | 28 of 30 |
-| Raise / lower | 22 of 30 |
-| Lean sideways | 9 of 12 at best |
-| Nod | about chance |
+| Motion | Pointer went the right way | Mostly in that direction | Didn't register |
+|---|---|---|---|
+| Push / pull | 16 of 16 | 12 of 16 | 0 |
+| Left / right | 17 of 24 | 16 of 24 | 6 |
+| Raise / lower | 12 of 24 | 6 of 24 | 12 |
 
-These are small tests of the signal, not a score for the whole app. Diagonals and swipes have only been tested in simulation.
+Raising your hand is the weakest signal, so push and pull for up and down. Leaning in or out moved the pointer 8 times out of 8, which you usually don't want. Nodding never did.
+
+These are small tests, and the code was tuned partly on the same recordings. Diagonals have only been measured in simulation, where the pointer was typically 7° off the hand's direction.
 
 **Known limits**
 - Leaning toward or away from the screen also moves the pointer, because it sounds just like a push.
 - It can't follow where your head is turned or where you're looking.
+- Reaching sideways past a speaker bends the path, because both echoes really do get longer there.
 - It pauses while another app uses the mic for dictation or calls.
-- Desk taps aren't reliable yet.
+- There's no proven click yet. Holding still on a button is the one to try, but it's new and has only had automated tests. Desk taps misfire, and jabbing toward the screen doesn't work with a real hand yet: it caught 83 of 96 simulated jabs, then none in the first real session.
 
 ## Privacy
 

@@ -4,8 +4,9 @@ import Testing
 
 @Suite struct StrokeControlTests {
     /// Plays smooth strokes (dx, dy, start, duration) and returns where the pointer ends up.
-    func play(_ strokes: [(x: Double, y: Double, at: Double, for: Double)], seconds: Double) -> (x: Double, y: Double, seen: [StrokeControl.Motion], swipes: Int) {
+    func play(_ strokes: [(x: Double, y: Double, at: Double, for: Double)], seconds: Double, straighten: Bool = true) -> (x: Double, y: Double, seen: [StrokeControl.Motion], swipes: Int) {
         var c = StrokeControl(), x = 0.0, y = 0.0, seen: [StrokeControl.Motion] = []; let dt = 1.0 / 120
+        c.straighten = straighten
         func s(_ t: Double, _ a: Double, _ d: Double) -> Double { let u = min(1, max(0, (t - a) / d)); return u * u * (3 - 2 * u) }
         for i in 0..<Int(seconds / dt) {
             let t = Double(i) * dt; var dx = 0.0, dy = 0.0
@@ -66,5 +67,12 @@ import Testing
             last = s
         }
         #expect(jump < 0.12 * 0.2 * dt, "\(jump / (0.2 * dt))")
+    }
+    @Test func freeMovementKeepsEveryAngle() {
+        for degrees in stride(from: 0.0, to: 360, by: 15) {
+            let a = degrees * .pi / 180, r = play([(0.1 * cos(a), 0.1 * sin(a), 0.2, 0.8)], seconds: 1.6, straighten: false)
+            let off = abs(atan2(r.y * cos(a) - r.x * sin(a), r.x * cos(a) + r.y * sin(a))) * 180 / .pi
+            #expect(off < 1, "\(degrees)° came out \(off)° off")
+        }
     }
 }

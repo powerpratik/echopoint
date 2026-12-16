@@ -13,12 +13,16 @@ public struct DeskSample: Sendable {
     /// Ungated path change of each speaker's echo this hop, meters (for learning from a real mouse).
     public var pathLeft = 0.0
     public var pathRight = 0.0
+    /// The same with much less smoothing: noisier, but sharp enough for quick gestures like a poke.
+    public var quickLeft = 0.0
+    public var quickRight = 0.0
     /// Echo change over the resting level across the whole range, amplitude ratio (about 1 at rest).
     public var strength = 1.0
 
     public init(dx: Double = 0, dy: Double = 0, activity: Double = 0, isMoving: Bool = false, isLocked: Bool = false,
                 pathLeft: Double = 0, pathRight: Double = 0, isInterrupted: Bool = false,
-                strength: Double = 1) {
+                strength: Double = 1, quickLeft: Double = 0, quickRight: Double = 0) {
+        self.quickLeft = quickLeft; self.quickRight = quickRight
         self.strength = strength
         self.isInterrupted = isInterrupted
         self.dx = dx; self.dy = dy; self.activity = activity; self.isMoving = isMoving; self.isLocked = isLocked
@@ -43,6 +47,17 @@ public final class DeskTracker {
     /// Sideways boost. In the labeled finger/spoon recording, sideways moves changed (L−R) about a third as much as
     /// toward/back moves changed (L+R)/2.
     public var sidewaysGain = 2.6
+
+    /// Free movement: sideways and up/down go through one shared gate as a single 2-D motion, so every angle passes alike.
+    /// Off = the older mode, where each direction had its own gate and side strokes suppressed up/down. On real use that
+    /// mode let only about 1 in 5 of the diagonal motion through.
+    public var freeMovement = true
+    /// How steady the heading is: seconds over which it is averaged, and how much of the motion across it gets through.
+    public var headingTime = 0.09, acrossShare = 0.4
+    /// Steadiness while the hand is clearly moving, and the dead zone, for free movement. Chosen on real recordings: still
+    /// stretches stay still, and 22.5° steps of a simulated hand come out about 8° off.
+    public var freeSteadiness = 4.0, freeDeadZone = 0.18
+    private var heading = (x: 0.0, y: 0.0), flow = (x: 0.0, y: 0.0), moving = 0.0
 
     /// Net travel needed to break away from rest, meters. Jitter cancels itself out; a real stroke builds up.
     public var breakaway = 0.006
@@ -88,6 +103,7 @@ public final class DeskTracker {
     private var history: [[[Complex]]] = [[], []]
     private var previousDiff: [[Complex]] = [[], []]
     private var r = [Complex.zero, .zero]
+    private var quick = [Complex.zero, .zero]
     private var energy = [0.0, 0.0]
     private var floorDB = [Double.nan, .nan]
 
@@ -112,8 +128,8 @@ public final class DeskTracker {
             if frames == lockFrames { lock() }
             return DeskSample()
         }
-        let alpha = 1 - exp(-dt / 0.04)
-        var speed = [0.0, 0.0], above = [0.0, 0.0]
+        let alpha = 1 - exp(-dt / 0.04), quickAlpha = 1 - exp(-dt / 0.012)
+        var speed = [0.0, 0.0], quickPath = [0.0, 0.0], above = [0.0, 0.0]
         for ch in 0..<2 {
             let m = config.cirLength
             let z = (0..<m).map { cirs[ch][($0 + zero) % m] * scale[ch] }   // index = distance beyond the direct path
@@ -131,6 +147,7 @@ public final class DeskTracker {
                     zoneEnergy[ch][q] += (taps.reduce(0) { $0 + diff[$1].magnitudeSquared } - zoneEnergy[ch][q]) * alpha
                 }
                 r[ch] = r[ch] + (c - r[ch]) * alpha
+                quick[ch] = quick[ch] + (c - quick[ch]) * quickAlpha
                 energy[ch] += (gates[ch].reduce(0) { $0 + diff[$1].magnitudeSquared } - energy[ch]) * alpha
             }
             previousDiff[ch] = diff
@@ -140,14 +157,16 @@ public final class DeskTracker {
             for q in 0..<10 { zoneFloor[ch][q] = Self.restingLevel(zoneFloor[ch][q], 10 * log10(zoneEnergy[ch][q] + 1e-12), dt, ready: ready) }
             above[ch] = floorDB[ch].isNaN ? 0 : db - floorDB[ch]
             speed[ch] = -r[ch].phase / (2 * .pi) * wavelengths[ch] / dt
+            quickPath[ch] = -quick[ch].phase / (2 * .pi) * wavelengths[ch]
         }
         let activity = min(above[0], above[1])
         // Pass motion in proportion to how clearly it stands out, rather than switching on and off.
         let strength = pow(10, (above[0] + above[1]) / 40)
         let base = DeskSample(activity: activity, isLocked: true, pathLeft: speed[0] * dt, pathRight: speed[1] * dt,
-                              strength: overallStrength())
+                              strength: overallStrength(), quickLeft: quickPath[0], quickRight: quickPath[1])
         guard !floorDB[0].isNaN, !floorDB[1].isNaN, strength.isFinite else { return base }
         let vx = (speed[0] - speed[1]) / 1.3, vy = (speed[0] + speed[1]) / 2
+        if freeMovement { return free(base, strength: strength, vx: vx * sidewaysGain, vy: verticalRaw(dt: dt), dt: dt) }
         var weight = strength * strength / (strength * strength + steadiness * steadiness)
         let dead = deadZone / (1 + pow(strength / 8, 2))
         let u = min(1, max(0, ((vx * vx + vy * vy).squareRoot() - dead) / dead))
@@ -166,7 +185,7 @@ public final class DeskTracker {
         }
         return DeskSample(dx: dx, dy: dy, activity: activity, isMoving: true,
                           isLocked: true, pathLeft: base.pathLeft, pathRight: base.pathRight,
-                          strength: base.strength)
+                          strength: base.strength, quickLeft: base.quickLeft, quickRight: base.quickRight)
     }
 
     /// Drops quickly, creeps up slowly so a long stroke doesn't become "rest".
@@ -181,8 +200,39 @@ public final class DeskTracker {
         return db.isFinite ? pow(10, db / 20 / 20) : 1
     }
 
-    /// Up/down speed, m/s. + = echo path getting longer (hand rising, or coming toward you).
-    private func verticalSpeed(strength: Double, sideways: Double, dt: Double) -> Double {
+    /// One gate for the whole motion, then a steadied heading: motion along it passes at once, motion across it is damped.
+    private func free(_ base: DeskSample, strength: Double, vx: Double, vy: Double, dt: Double) -> DeskSample {
+        flow.x += (vx - flow.x) * (1 - exp(-dt / 0.045)); flow.y += (vy - flow.y) * (1 - exp(-dt / 0.045))
+        let pace = hypot(flow.x, flow.y)
+        let clear = pace > 0.12 && strength > (moving < 0.5 ? 2.6 : 1.6)
+        moving += ((clear ? 1 : 0) - moving) * (1 - exp(-dt / (clear ? 0.05 : 0.10)))
+        let k = steadiness + (min(freeSteadiness, steadiness) - steadiness) * moving
+        let dead = freeDeadZone / (1 + pow(strength / 8, 2)), u = min(1, max(0, (pace - dead) / dead))
+        let weight = strength * strength / (strength * strength + k * k) * u * u * (3 - 2 * u)
+        let v = (x: flow.x * weight, y: flow.y * weight), a = 1 - exp(-dt / headingTime)
+        heading.x += (v.x - heading.x) * a; heading.y += (v.y - heading.y) * a
+        let h = hypot(heading.x, heading.y)
+        var out = v
+        if h > 0.01 {
+            let d = (x: heading.x / h, y: heading.y / h), along = v.x * d.x + v.y * d.y
+            out = (along * d.x + (v.x - along * d.x) * acrossShare, along * d.y + (v.y - along * d.y) * acrossShare)
+        }
+        let dx = out.x * dt, dy = out.y * dt
+        recentSpeed += (hypot(out.x, out.y) - recentSpeed) * (1 - exp(-dt / 0.1))
+        if planted {
+            let leak = exp(-dt / 0.25)
+            held = (held.x * leak + dx, held.y * leak + dy)
+            guard hypot(held.x, held.y) > breakaway else { return base }
+            planted = false
+            held = (0, 0)
+        } else if recentSpeed < 0.015 { planted = true }
+        var s = base
+        s.dx = dx; s.dy = dy; s.isMoving = true
+        return s
+    }
+
+    /// Up/down speed before any gating, m/s. + = echo path getting longer (hand rising, or coming toward you).
+    private func verticalRaw(dt: Double) -> Double {
         var sum = 0.0, trust = 0.0, total = 0.0
         for ch in 0..<2 {
             for q in 0..<10 {
@@ -195,7 +245,12 @@ public final class DeskTracker {
             }
         }
         // Dividing by how many zones currently hear the hand keeps the speed right as it moves out of some of them.
-        let v = sum / max(0.15, trust / total) * verticalGain
+        return sum / max(0.15, trust / total) * verticalGain
+    }
+
+    /// Up/down speed in the older mode, m/s.
+    private func verticalSpeed(strength: Double, sideways: Double, dt: Double) -> Double {
+        let v = verticalRaw(dt: dt)
         smooth.x += (sideways - smooth.x) * 0.06
         smooth.y += (v - smooth.y) * 0.06
         // Past a speaker, both paths lengthen even though the hand still moves sideways, which reads as "up" (it feels
@@ -241,12 +296,14 @@ public final class DeskTracker {
         history = [[], []]
         previousDiff = [[], []]
         r = [.zero, .zero]
+        quick = [.zero, .zero]
         energy = [0, 0]
         floorDB = [.nan, .nan]
         zoneR = [[Complex]](repeating: [Complex](repeating: .zero, count: 10), count: 2)
         zoneEnergy = [[Double]](repeating: [Double](repeating: 0, count: 10), count: 2)
         zoneFloor = [[Double]](repeating: [Double](repeating: .nan, count: 10), count: 2)
         smooth = (0, 0)
+        heading = (0, 0); flow = (0, 0); moving = 0
         stroke = 0
         sidewaysStroke = 0
         planted = true

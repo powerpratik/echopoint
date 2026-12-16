@@ -16,6 +16,8 @@ public struct StrokeControl {
         public init(sideways: Int = 0, depth: Int = 0, returning: Bool = false) { self.sideways = sideways; self.depth = depth; self.returning = returning }
     }
 
+    /// Straighten strokes that are nearly sideways or nearly up/down. Off: every angle passes as it is.
+    public var straighten = false
     /// Sideways size over depth size of the stroke so far. Sideways fades in from `sidewaysFrom` to `sidewaysFull`;
     /// depth fades out from `depthFull` to `depthGone`. Between the two, both pass: a diagonal.
     public var sidewaysFrom = 0.12, sidewaysFull = 0.25, depthFull = 0.45, depthGone = 0.80
@@ -45,7 +47,7 @@ public struct StrokeControl {
         let keep = exp(-dt / 0.25)
         travel = (travel.x * keep + dx, travel.y * keep + dy)
         let size = hypot(travel.x, travel.y)
-        if size > 0.006 {
+        if straighten, size > 0.006 {
             let ratio = abs(travel.x) / max(1e-9, abs(travel.y)), ease = 1 - exp(-dt / 0.04)
             pass.x += (max(0.08, Self.ramp(ratio, sidewaysFrom, sidewaysFull)) - pass.x) * ease
             pass.y += (max(0.08, 1 - Self.ramp(ratio, depthFull, depthGone)) - pass.y) * ease

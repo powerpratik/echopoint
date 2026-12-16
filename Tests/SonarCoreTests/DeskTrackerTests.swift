@@ -5,7 +5,7 @@ import Testing
 @Suite(.serialized) struct DeskTrackerTests {
     /// Hand on the desk plus the direct paths; the right speaker reaches the mic 8.3 dB weaker, as on the iMac.
     func run(x: @escaping (Double) -> Double, y: @escaping (Double) -> Double, seconds: Double, strength: Double = 0.25,
-             zeroShift: Bool = false,
+             zeroShift: Bool = false, free: Bool = true,
              voiceMode: ClosedRange<Double>? = nil, countFrom: Double = 0,
              fade: @escaping (Double) -> Double = { _ in 1 }) -> (dx: Double, dy: Double, path: Double) {
         let cfg = SonarConfig(sampleRate: 48_000)
@@ -28,6 +28,7 @@ import Testing
             for n in audio.indices where v.contains(Double(n) / 48_000) { audio[n] = Float(0.05 * sin(2 * .pi * 220 * Double(n) / 48_000)) }
         }
         let tracker = DeskTracker(config: cfg)
+        tracker.freeMovement = free
         var sx = 0.0, sy = 0.0, path = 0.0, s = 0
         while s + cfg.window <= audio.count {
             let d = tracker.process(window: Array(audio[s..<(s + cfg.window)]), startIndex: Int64(s))
@@ -42,14 +43,28 @@ import Testing
     @Test func slidingRightMovesRight() {
         let r = run(x: { self.ramp($0, 0.08) - 0.04 }, y: { _ in 0.2 }, seconds: 2.2)
         #expect(r.dx > 0.1 && r.dx < 0.3, "dx \(r.dx)")
-        #expect(abs(r.dy) < 0.04, "dy \(r.dy)")
+        #expect(abs(r.dy) < 0.25 * r.dx, "dy \(r.dy)")
     }
     /// Squeezing out past a speaker lengthens both paths; it must not turn into up/down.
     @Test func squeezingPastTheSpeakerStaysSideways() {
         for side in [-1.0, 1.0] {
-            let r = run(x: { side * (0.02 + self.ramp($0, 0.30)) }, y: { _ in 0.2 }, seconds: 2.2)
+            let r = run(x: { side * (0.02 + self.ramp($0, 0.30)) }, y: { _ in 0.2 }, seconds: 2.2, free: false)
             #expect(r.dx * side > 0.1, "dx \(r.dx)")
             #expect(abs(r.dy) < 0.35 * abs(r.dx), "side \(side) dx \(r.dx) dy \(r.dy)")
+        }
+    }
+    /// The same squeeze with free movement: it bends, because both paths really do lengthen there, but stays mostly sideways.
+    @Test func squeezingPastTheSpeakerBendsOnlyPartly() {
+        for side in [-1.0, 1.0] {
+            let r = run(x: { side * (0.02 + self.ramp($0, 0.30)) }, y: { _ in 0.2 }, seconds: 2.2)
+            #expect(r.dx * side > 0.1 && abs(r.dy) < 0.65 * abs(r.dx), "side \(side) dx \(r.dx) dy \(r.dy)")
+        }
+    }
+    @Test func diagonalsMoveBothWaysAtTheirOwnAngle() {
+        for (sx, sy) in [(1.0, 1.0), (-1.0, 1.0), (1.0, -1.0), (-1.0, -1.0)] {
+            let r = run(x: { sx * (self.ramp($0, 0.08) - 0.04) }, y: { 0.24 + sy * (self.ramp($0, 0.08) - 0.04) }, seconds: 2.2)
+            let angle = atan2(r.dy * sy, r.dx * sx) * 180 / .pi
+            #expect(angle > 25 && angle < 65, "\(sx),\(sy): \(angle)°")
         }
     }
     @Test func slidingLeftMovesLeft() {

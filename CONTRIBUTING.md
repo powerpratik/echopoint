@@ -20,6 +20,8 @@ The tests use a simulated room (`Tests/SonarCoreTests/RoomSimulator.swift`), so 
 | `Sources/SonarCore/DeskTracker.swift` | Echoes → hand movement |
 | `Sources/SonarCore/StrokeControl.swift` | Hand movement → strokes, diagonals, swipes |
 | `Sources/SonarCore/PointerAim.swift` | Pull toward buttons, remembering where the pointer rested |
+| `Sources/SonarCore/PokeDetector.swift` | Jab-and-return click, experimental: doesn't work with a real hand yet |
+| `Sources/SonarCore/RestClick.swift` | Hold still to click |
 | `Sources/SonarCore/TapDetector.swift` | Desk taps |
 | `Sources/SonarCore/HeadTracker.swift`, `LeanDetector.swift` | Earlier leaning experiments, not used by the app |
 | `Sources/EchoPoint/` | The macOS app: audio, pointer, window |
